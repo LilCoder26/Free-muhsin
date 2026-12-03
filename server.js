@@ -1,27 +1,28 @@
 import "dotenv/config";
 import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const app = express();
 const port = process.env.PORT || 3000;
-
-app.use(express.static("public"));
+const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 
 app.get("/api/search", async (req, res) => {
-  const query = String(req.query.q || "").trim().slice(0, 300);
+  res.set("Content-Type", "application/json");
 
+  const query = String(req.query.q || "").trim().slice(0, 300);
   if (!query) {
-    return res.status(400).json({ error: "Enter a search query." });
+    return res.status(400).json({ error: "Enter a search term." });
   }
 
   const apiKey = process.env.SERPER_API_KEY;
-
   if (!apiKey) {
-    console.error("SERPER_API_KEY is missing.");
-    return res.status(500).json({ error: "Search is not configured." });
+    console.error("SERPER_API_KEY is missing from .env");
+    return res.status(500).json({ error: "Server is missing its Serper API key." });
   }
 
   try {
-    const response = await fetch("https://google.serper.dev/search", {
+    const upstream = await fetch("https://google.serper.dev/search", {
       method: "POST",
       headers: {
         "X-API-KEY": apiKey,
@@ -31,13 +32,14 @@ app.get("/api/search", async (req, res) => {
       signal: AbortSignal.timeout(15000)
     });
 
-    if (!response.ok) {
-      console.error("Serper returned HTTP", response.status);
-      return res.status(502).json({ error: "The search provider returned an error." });
+    if (!upstream.ok) {
+      console.error("Serper error:", upstream.status, await upstream.text());
+      return res.status(502).json({
+        error: `Serper returned an error (HTTP ${upstream.status}). Check your API key and account.`
+      });
     }
 
-    const data = await response.json();
-
+    const data = await upstream.json();
     const results = (data.organic || [])
       .filter(item => item.link)
       .map(item => ({
@@ -46,13 +48,19 @@ app.get("/api/search", async (req, res) => {
         description: item.snippet || ""
       }));
 
-    res.json({ results });
+    return res.json({ results });
   } catch (error) {
-    console.error("Search request failed:", error.message);
-    res.status(500).json({ error: "Search failed. Please try again." });
+    console.error("Search failed:", error);
+    return res.status(500).json({ error: "Search failed. Check the server terminal." });
   }
 });
 
+app.use(express.static(publicDir));
+
+app.get("*", (_req, res) => {
+  res.sendFile(path.join(publicDir, "index.html"));
+});
+
 app.listen(port, () => {
-  console.log(`Site running at http://localhost:${port}`);
+  console.log(`Open http://localhost:${port}`);
 });
