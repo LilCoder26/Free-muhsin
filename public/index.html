@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Free Muhsin — Search</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh; margin: 0; padding: 12vh 20px 48px;
+      color: white; font-family: Arial, sans-serif;
+      background: radial-gradient(ellipse at 100% 0%, #35106a, transparent 38%),
+                  radial-gradient(ellipse at 0% 100%, #46109a, transparent 42%),
+                  #090519;
+    }
+    main { width: min(680px, 100%); margin: auto; }
+    h1 { margin: 0 0 25px; font-size: clamp(48px, 9vw, 72px); }
+    form {
+      display: flex; gap: 10px; align-items: center;
+      padding: 6px 7px 6px 20px; border-radius: 999px; background: white;
+    }
+    input {
+      flex: 1; min-width: 0; padding: 12px 0; border: 0; outline: 0;
+      color: #24202d; background: transparent; font-size: 16px;
+    }
+    button {
+      width: 48px; height: 48px; border: 0; border-radius: 50%;
+      color: #35146b; background: #d9c9ff; font-size: 24px; cursor: pointer;
+    }
+    button:disabled { opacity: .6; cursor: wait; }
+    #status { min-height: 24px; margin: 20px 4px 10px; color: #ddd; }
+    #results { display: grid; gap: 12px; }
+    .result {
+      padding: 18px; border: 1px solid #ffffff20;
+      border-radius: 14px; background: #ffffff0d;
+    }
+    .result a { color: #d8c4ff; font-size: 18px; font-weight: bold; }
+    .result p { color: #e5e1ed; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>SEARCH THE WEB</p>
+    <h1>Free Muhsin</h1>
+    <form id="search-form">
+      <input id="query" type="search" placeholder="What are you looking for?"
+             aria-label="Search the web" maxlength="300" required>
+      <button id="submit-button" type="submit" aria-label="Search">→</button>
+    </form>
+    <p id="status" role="status"></p>
+    <section id="results"></section>
+  </main>
+
+  <script>
+    const form = document.querySelector("#search-form");
+    const input = document.querySelector("#query");
+    const button = document.querySelector("#submit-button");
+    const status = document.querySelector("#status");
+    const results = document.querySelector("#results");
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const query = input.value.trim();
+      if (!query) return;
+
+      button.disabled = true;
+      status.textContent = "Searching…";
+      results.replaceChildren();
+
+      try {
+        const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+        const contentType = response.headers.get("content-type") || "";
+
+        if (!contentType.includes("application/json")) {
+          throw new Error("The server returned a web page, not search data. Start the app with npm start and open http://localhost:3000.");
+        }
+
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Search failed.");
+
+        if (!data.results.length) {
+          status.textContent = "No results found.";
+          return;
+        }
+
+        status.textContent = `Results for “${query}”`;
+
+        for (const item of data.results) {
+          const article = document.createElement("article");
+          article.className = "result";
+
+          const link = document.createElement("a");
+          link.href = item.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = item.title;
+
+          const description = document.createElement("p");
+          description.textContent = item.description;
+
+          article.append(link, description);
+          results.append(article);
+        }
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
